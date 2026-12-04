@@ -113,7 +113,7 @@ Permission granted to photocopy for personal use.
 
 # ---------------- APQC PCF ----------------
 pcf = json.load(open(scratch / "pcf.json"))
-pcf_dir = docs / "apqc-pcf-cross-industry-v7.4"
+pcf_dir = docs / "apqc-pcf"
 shutil.rmtree(pcf_dir, ignore_errors=True)
 pcf_dir.mkdir(parents=True)
 by_code = {i["code"]: i for i in pcf}
@@ -182,7 +182,7 @@ rows = list(wb.worksheets[0].iter_rows(values_only=True))
 hdr = rows[1]
 col = {h: k for k, h in enumerate(hdr)}
 data = rows[2:]
-bpc_dir = docs / "business-process-catalog-nov-2026"
+bpc_dir = docs / "d365-bpc"
 shutil.rmtree(bpc_dir, ignore_errors=True)
 bpc_dir.mkdir(parents=True)
 
@@ -346,7 +346,7 @@ I += ["", "Parent rule: drop the last segment for 5–6 part IDs; for 4-part IDs
       "- `catalog.jsonl` — one JSON object per work item (all 18,015 items). Keys: `sequence_id`, `parent_sequence_id`, `type`, `level`, `title`, `end_to_end`, `path` (title breadcrumb), `description`, plus whichever of these are filled: `microsoft_id`, `alternate_sequence_id`, `catalog_status`, `process_type`, `article_status`, `author`, `process_flow_status`, `application_family`, `products`, `module`, `menu_path`, `menu_item_name`, `apqc_id`, `apqc_description`, `software_company`, `software_solution`, `fit_gap_status`, `update_comments`, `microsoft_references`, `partner_references`, `internal_references`, `area_path`, `priority`, `process_flow_source`, `scope`, `gap_solution_approach`, `automation_status`.",
       "- One folder per end-to-end process, with a `README.md` overview and one Markdown file per process area. In Markdown, a description that repeats its parent's is omitted.", "",
       f"## Link to APQC PCF", "",
-      f"{apqc_links} items carry an `apqc_id` that matches the `code` field in [`../apqc-pcf-cross-industry-v7.4/pcf.jsonl`](../apqc-pcf-cross-industry-v7.4/pcf.jsonl).", "",
+      f"{apqc_links} items carry an `apqc_id` that matches the `code` field in [`../apqc-pcf/pcf.jsonl`](../apqc-pcf/pcf.jsonl).", "",
       "## Dropped columns", "",
       "Every non-empty cell is kept in `catalog.jsonl`. Title 1–8 hold exactly one title per row, stored as `title` (the column it came from is `level`). Two columns with one value in every row are also left out: State (`New`) and Iteration Path (`Your Project Name Here`). The Area Path prefix `Your Project Name Here` is removed. Columns that are empty in every row are not listed: ID, Partner ID, Title 8, Assigned to, Industries, Scope approach, Baseline complexity, Business process owner, Workstream lead, Subject matter expert, Mavim ID, Mavim reference, Reason.", "",
       "## End-to-end processes", "",

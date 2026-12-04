@@ -24,7 +24,7 @@ Parent rule: drop the last segment for 5–6 part IDs; for 4-part IDs zero the l
 
 ## Link to APQC PCF
 
-561 items carry an `apqc_id` that matches the `code` field in [`../apqc-pcf-cross-industry-v7.4/pcf.jsonl`](../apqc-pcf-cross-industry-v7.4/pcf.jsonl).
+561 items carry an `apqc_id` that matches the `code` field in [`../apqc-pcf/pcf.jsonl`](../apqc-pcf/pcf.jsonl).
 
 ## Dropped columns
 

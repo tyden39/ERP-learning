@@ -4,8 +4,8 @@ AI-ready conversions of the two source files in the repository root. Each folder
 
 | Folder | Source file | Contents |
 |---|---|---|
-| [apqc-pcf-cross-industry-v7.4/](apqc-pcf-cross-industry-v7.4/README.md) | `K014750_APQC Process Classification Framework (PCF) - Cross Industry - PDF Version 7.4.pdf` | 1,928 process elements in 13 categories, 5 levels |
-| [business-process-catalog-nov-2026/](business-process-catalog-nov-2026/README.md) | `Business Process Catalog NOV 2026.xlsx` | 18,015 Dynamics 365 work items: 18 end-to-end processes, 113 process areas, 796 processes, 4,458 scenarios, 3,718 system processes, 8,912 test cases |
+| [apqc-pcf/](apqc-pcf/README.md) | `K014750_APQC Process Classification Framework (PCF) - Cross Industry - PDF Version 7.4.pdf` | 1,928 process elements in 13 categories, 5 levels |
+| [d365-bpc/](d365-bpc/README.md) | `Business Process Catalog NOV 2026.xlsx` | 18,015 Dynamics 365 work items: 18 end-to-end processes, 113 process areas, 796 processes, 4,458 scenarios, 3,718 system processes, 8,912 test cases |
 
 ## How the two connect
 
