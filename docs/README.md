@@ -16,3 +16,7 @@ Catalog items with an `apqc_id` (561 of them) point to the PCF element whose `co
 1. Read this file, then the README of the folder you need.
 2. For a question about one area, open the end-to-end `README.md`, then the one process-area Markdown file.
 3. For filtering, counting or joining, query the `.jsonl` files (for example with `jq` or Python) instead of reading Markdown.
+
+## Worked flows
+
+- [flows/milk-powder-order-to-delivery.md](flows/milk-powder-order-to-delivery.md): sữa bột, từ đơn hàng → mua NVL → sản xuất → giao hàng, ánh xạ sang mã D365 BPC và APQC. Sơ đồ tương tác: [flows/milk-powder-order-to-delivery.html](flows/milk-powder-order-to-delivery.html).

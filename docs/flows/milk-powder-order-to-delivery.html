@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Luồng sữa bột: đơn hàng → mua NVL → sản xuất → giao hàng</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --ink: #1d2433; --muted: #5b6475; --line: #8a94a6;
+    --ok: #1f9d55; --fail: #d64545; --ledger: #7c5cc4;
+    --gap-x: 22px; --gap-y: 38px; --col-min: 168px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header.page { max-width: 1600px; margin: 0 auto; padding: 28px 24px 8px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 14px; max-width: 900px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 14px; color: var(--muted); margin-bottom: 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .legend i { display: inline-block; width: 28px; height: 0; border-top: 2px solid var(--line); }
+  .legend i.ok { border-color: var(--ok); }
+  .legend i.fail { border-top: 2px dashed var(--fail); }
+  .legend i.ledger { border-top: 2px dashed var(--ledger); }
+  .legend b.dec { width: 14px; height: 14px; border: 2px solid #b0369b; transform: rotate(45deg); display: inline-block; }
+
+  .scroller { overflow-x: auto; padding: 0 24px 40px; }
+  .wrap { min-width: calc(7 * var(--col-min) + 6 * var(--gap-x)); max-width: 1600px; margin: 0 auto; }
+
+  .lanes, .board { display: grid; grid-template-columns: repeat(7, minmax(var(--col-min), 1fr)); column-gap: var(--gap-x); }
+  .lanes { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 12px 0 10px; }
+  .lane-head { border-radius: 10px; padding: 8px 12px; color: #fff; font-weight: 600; font-size: 14px; line-height: 1.25; }
+  .lane-head small { display: block; font-weight: 500; opacity: .9; font-size: 12.5px; }
+
+  .board { position: relative; row-gap: var(--gap-y); padding: 14px 0 20px; }
+  .stripe { border-radius: 12px; margin: -14px 0 -20px; opacity: .07; }
+
+  .card { position: relative; z-index: 2; background: #fff; border: 1px solid #dde2ea; border-left: 5px solid var(--c);
+          border-radius: 10px; padding: 10px 12px 11px; box-shadow: 0 1px 2px rgba(20,30,50,.06);
+          transition: box-shadow .15s, transform .15s; cursor: default; }
+  .card:hover, .card.hl { box-shadow: 0 6px 18px rgba(20,30,50,.16); transform: translateY(-1px); }
+  .card .top { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+  .card .step { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--c); color: #fff;
+                font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+  .card .code { font: 600 13px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--c); }
+  .card .title { font-weight: 650; font-size: 15.5px; line-height: 1.3; }
+  .card .note { color: var(--muted); font-size: 13.5px; margin-top: 4px; }
+  .card.decision { background: #fff8fd; border-color: #ecc7e4; border-left-color: var(--c); }
+  .card.decision .title::before { content: "◆ "; color: #b0369b; }
+  .card.start { border-radius: 22px 10px 10px 22px; }
+  .card.done { background: #f1fbf5; }
+  .out { margin-top: 7px; display: grid; gap: 4px; font-size: 13px; }
+  .out div { border-radius: 6px; padding: 3px 8px; }
+  .out .y { background: #e7f6ed; color: #17643a; }
+  .out .n { background: #fdecec; color: #9b2c2c; }
+
+  svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; }
+  .wire { fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round; transition: stroke-width .15s, opacity .15s; }
+  .wire.ok { stroke: var(--ok); }
+  .wire.ledger { stroke: var(--ledger); stroke-dasharray: 6 5; }
+  .board.focus .wire { opacity: .15; }
+  .board.focus .wire.hl { opacity: 1; stroke-width: 3.2; }
+  .board.focus .card:not(.hl) { opacity: .55; }
+  .wlabel { position: absolute; z-index: 3; transform: translate(-50%, -50%); white-space: nowrap;
+            background: var(--bg); color: var(--muted); font-size: 12.5px; font-weight: 600;
+            padding: 1px 7px; border-radius: 999px; border: 1px solid #dfe3ea; pointer-events: none; }
+  .wlabel.ok { color: var(--ok); border-color: #bfe5cf; }
+  .wlabel.ledger { color: var(--ledger); border-color: #d9cff0; }
+  .board.focus .wlabel:not(.hl) { opacity: .2; }
+
+  footer { max-width: 1600px; margin: 0 auto; padding: 0 24px 40px; color: var(--muted); font-size: 14px; }
+  footer a { color: inherit; }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>Luồng sữa bột: đơn hàng → mua NVL → sản xuất → giao hàng</h1>
+  <p class="sub">Sản xuất 2 cấp: lệnh NLHH (nguyên liệu hỗn hợp = premix vi chất tự trộn) ra bao, cất vào kho, rồi mới soạn ra cho lệnh sản phẩm. Mỗi cột là một end-to-end process của D365 Business Process Catalog. Đọc từ trên xuống; số tròn là bước 0–7 trong tài liệu. Rê chuột vào một ô để làm nổi các mũi tên vào và ra của ô đó.</p>
+  <div class="legend">
+    <span><i></i> chuyển bước</span>
+    <span><i class="ok"></i> nhánh đạt / được duyệt</span>
+    <span><i class="ledger"></i> bút toán về sổ cái</span>
+    <span><b class="dec"></b> điểm quyết định</span>
+  </div>
+</header>
+
+<div class="scroller">
+  <div class="wrap">
+    <div class="lanes" id="lanes"></div>
+    <div class="board" id="board"><svg class="wires" id="wires"></svg></div>
+  </div>
+</div>
+
+<footer>Nguồn: <a href="milk-powder-order-to-delivery.md">milk-powder-order-to-delivery.md</a>. Mã scenario tra trong <code>docs/d365-bpc/catalog.jsonl</code>.</footer>
+
+<script>
+const LANES = [
+  { id: "d2r", code: "40", name: "Design to retire", color: "#5a6b85" },
+  { id: "o2c", code: "65", name: "Order to cash",    color: "#2f6fd6" },
+  { id: "f2p", code: "50", name: "Forecast to plan", color: "#0f8b8d" },
+  { id: "s2p", code: "75", name: "Source to pay",    color: "#c26a12" },
+  { id: "i2d", code: "60", name: "Inventory to deliver", color: "#2e8a3e" },
+  { id: "p2p", code: "70", name: "Plan to produce",  color: "#b0369b" },
+  { id: "r2r", code: "90", name: "Record to report", color: "#7c5cc4" }
+];
+
+// row = vị trí theo thời gian (trên xuống), step = bước trong tài liệu
+const NODES = [
+  { id: "master", lane: "d2r", row: 1, step: 0, kind: "start", code: "40.10 / 40.20 / 40.50", title: "Dữ liệu gốc",
+    note: "Hạn dùng, số lô, thuộc tính lô; công thức 2 cấp; giá thành chuẩn" },
+  { id: "so", lane: "o2c", row: 1, step: 1, kind: "start", code: "65.20.025", title: "Nhận đơn bán",
+    note: "Nhập tay, từ báo giá hoặc hợp đồng khung nhà phân phối" },
+  { id: "credit", lane: "o2c", row: 2, step: 1, kind: "decision", code: "65.50.060", title: "Kiểm tra hạn mức tín dụng",
+    out: [["y", "Trong hạn mức → đưa vào MRP"], ["n", "Vượt → 65.50.050 giữ đơn"]] },
+  { id: "mrp", lane: "f2p", row: 3, step: 2, code: "50.35.200 / 50.35.250", title: "Chạy master planning",
+    note: "Bung công thức 2 cấp, trừ tồn khả dụng: lô NVL còn hạn, bao NLHH còn hạn" },
+  { id: "pr", lane: "s2p", row: 4, step: 3, code: "75.40.010", title: "Đề nghị mua",
+    note: "Firm planned PO; 75.40.080 gom nhu cầu" },
+  { id: "bo", lane: "p2p", row: 4, step: 5, code: "70.20", title: "Lệnh mẻ: firm, lập lịch, release",
+    note: "Lệnh NLHH trước (bỏ qua nếu kho đủ bao), lệnh sản phẩm sau; dòng không dị ứng chạy trước" },
+  { id: "po", lane: "s2p", row: 5, step: 3, code: "75.40.030", title: "Đơn mua hàng",
+    note: "Từ đề nghị mua hoặc hợp đồng khung (bột sữa gầy nhập khẩu)" },
+  { id: "rcv", lane: "i2d", row: 6, step: 4, code: "60.30.010 / 60.30.030", title: "Nhận NVL, cất hàng",
+    note: "Ghi số lô và hạn dùng của NCC; không QC đầu vào, khả dụng ngay" },
+  { id: "vi", lane: "s2p", row: 7, step: 7, code: "75.50.020", title: "Hóa đơn NCC",
+    note: "Đối chiếu 3 chiều PO – phiếu nhận – hóa đơn" },
+  { id: "pick", lane: "i2d", row: 8, step: 5, code: "60.40.030.400 / 70.30.030.450", title: "Cấp và cân vi chất cho lệnh NLHH",
+    note: "Vitamin, khoáng, DHA + chất mang; cân chia chính xác (70.30.030.450)" },
+  { id: "vp", lane: "s2p", row: 8, step: 7, code: "75.50.090", title: "Thanh toán NCC" },
+  { id: "runa", lane: "p2p", row: 9, step: 5, code: "70.30.030 / 70.30.050.200", title: "Lệnh NLHH: tiêu hao NVL, báo thành phẩm",
+    note: "Đóng bao; 1 lô = nhiều bao; không QC, khả dụng ngay" },
+  { id: "store", lane: "i2d", row: 10, step: 5, code: "60.30.030", title: "Cất bao NLHH vào kho NLHH-STORE",
+    note: "Luôn vào kho trước; hạn dùng 6 tháng theo lô" },
+  { id: "pick2", lane: "i2d", row: 11, step: 5, code: "60.40.030.400", title: "Soạn bao NLHH + NL chính + bao bì ra xưởng",
+    note: "Bao NLHH theo FEFO; NL chính: bột sữa gầy, dầu/bột béo, lactose; bao lẻ trả lại kho" },
+  { id: "run", lane: "p2p", row: 12, step: 5, code: "70.30.030 / 70.30.050", title: "Lệnh sản phẩm: trộn, đóng lon, báo thành phẩm",
+    note: "Quét mã bao để ghi đúng lô NLHH → lô thành phẩm; thành phẩm vào cách ly" },
+  { id: "qcp", lane: "p2p", row: 13, step: 5, kind: "decision", code: "70.60.020", title: "QC thành phẩm",
+    out: [["y", "Đạt → khả dụng để bán"]] },
+  { id: "end", lane: "p2p", row: 14, step: 5, code: "70.30.070", title: "Kết thúc lệnh, tính giá thành",
+    note: "Chênh lệch với giá chuẩn → variance" },
+  { id: "alloc", lane: "i2d", row: 14, step: 6, code: "60.40.015–040", title: "Phân bổ FEFO, soạn, đóng gói",
+    note: "Quét số lô bằng máy cầm tay; kèm COA theo khách" },
+  { id: "ship", lane: "i2d", row: 15, step: 6, code: "60.40.060–090", title: "Xếp xe, xác nhận giao",
+    note: "Lập tải 60.60.010; proof of delivery" },
+  { id: "inv", lane: "o2c", row: 16, step: 7, code: "65.30.010", title: "Xuất hóa đơn bán",
+    note: "Căn cứ là packing slip" },
+  { id: "pay", lane: "o2c", row: 17, step: 7, kind: "start done", code: "65.30.100", title: "Thu tiền, cấn trừ công nợ" },
+  { id: "gl", lane: "r2r", row: 18, step: 7, code: "90", title: "Ghi sổ cái",
+    note: "Kho, WIP, giá vốn, doanh thu, công nợ" }
+];
+
+// route: v = thẳng xuống; hv = ngang rồi xuống; vh = xuống rồi ngang; loop = vòng bên phải
+const EDGES = [
+  ["master", "mrp",    "vh",   "",                 "", { dy: 0 }],
+  ["so",     "credit", "v"],
+  ["credit", "mrp",    "hv",   "trong hạn mức", "ok"],
+  ["mrp",    "pr",     "hv",   "planned PO",       "", { sy: -9 }],
+  ["mrp",    "bo",     "hv",   "planned batch order", "", { sy: 9 }],
+  ["pr",     "po",     "v"],
+  ["po",     "rcv",    "hv",   "PO"],
+  ["rcv",    "vi",     "hv",   "phiếu nhận"],
+  ["rcv",    "pick",   "v"],
+  ["bo",     "pick",   "vh",   "công việc soạn NVL"],
+  ["vi",     "vp",     "v"],
+  ["pick",   "runa",   "hv"],
+  ["runa",   "store",  "hv",   "RAF bao NLHH"],
+  ["store",  "pick2",  "v",    "FEFO"],
+  ["pick2",  "run",    "hv"],
+  ["run",    "qcp",    "v"],
+  ["run",    "end",    "loop"],
+  ["qcp",    "alloc",  "hv",   "lô đạt",           "ok"],
+  ["alloc",  "ship",   "v"],
+  ["ship",   "inv",    "hv",   "packing slip"],
+  ["inv",    "pay",    "v"],
+  ["end",    "gl",     "hv",   "variance",         "ledger"],
+  ["pay",    "gl",     "vh",   "doanh thu, phải thu", "ledger", { ty: -10 }],
+  ["vp",     "gl",     "vh",   "phải trả",         "ledger", { ty: 10 }]
+];
+
+const laneIdx = Object.fromEntries(LANES.map((l, i) => [l.id, i + 1]));
+const laneById = Object.fromEntries(LANES.map(l => [l.id, l]));
+const lanesEl = document.getElementById("lanes");
+const board = document.getElementById("board");
+const svg = document.getElementById("wires");
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const maxRow = Math.max(...NODES.map(n => n.row));
+board.style.gridTemplateRows = `repeat(${maxRow}, auto)`;
+LANES.forEach((l, i) => {
+  lanesEl.insertAdjacentHTML("beforeend",
+    `<div class="lane-head" style="background:${l.color}">${l.code} ${esc(l.name)}</div>`);
+  board.insertAdjacentHTML("afterbegin",
+    `<div class="stripe" style="grid-column:${i + 1};grid-row:1 / ${maxRow + 1};background:${l.color}"></div>`);
+});
+
+NODES.forEach(n => {
+  const kinds = (n.kind || "").split(" ").filter(Boolean).join(" ");
+  const out = n.out ? `<div class="out">${n.out.map(([k, t]) => `<div class="${k}">${k === "y" ? "✓" : "✗"} ${esc(t)}</div>`).join("")}</div>` : "";
+  board.insertAdjacentHTML("beforeend",
+    `<div class="card ${kinds}" id="n-${n.id}" style="grid-column:${laneIdx[n.lane]};grid-row:${n.row};--c:${laneById[n.lane].color}">
+       <div class="top"><span class="step">${n.step}</span><span class="code">${esc(n.code)}</span></div>
+       <div class="title">${esc(n.title)}</div>
+       ${n.note ? `<div class="note">${esc(n.note)}</div>` : ""}${out}
+     </div>`);
+});
+
+const NS = "http://www.w3.org/2000/svg";
+function box(id) {
+  const r = document.getElementById("n-" + id).getBoundingClientRect(), b = board.getBoundingClientRect();
+  return { l: r.left - b.left, r: r.right - b.left, t: r.top - b.top, b: r.bottom - b.top,
+           cx: (r.left + r.right) / 2 - b.left, cy: (r.top + r.bottom) / 2 - b.top };
+}
+
+function draw() {
+  svg.innerHTML = `<defs>${["line", "ok", "ledger"].map(k =>
+    `<marker id="ah-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+       <path d="M0 0L10 5L0 10z" fill="var(--${k})"/></marker>`).join("")}</defs>`;
+  board.querySelectorAll(".wlabel").forEach(e => e.remove());
+
+  EDGES.forEach(([from, to, route, label = "", cls = "", o = {}]) => {
+    const s = box(from), t = box(to);
+    let pts, lp;
+    if (route === "v") {
+      pts = [[s.cx, s.b], [s.cx, t.t]];
+      lp = [s.cx, (s.b + t.t) / 2];
+    } else if (route === "hv") {
+      const right = t.cx > s.cx, y = s.cy + (o.sy || 0);
+      const x0 = right ? s.r : s.l;
+      pts = [[x0, y], [t.cx, y], [t.cx, t.t]];
+      lp = [(x0 + t.cx) / 2, y];
+    } else if (route === "vh") {
+      const right = t.cx > s.cx, y = t.cy + (o.ty || 0);
+      const x1 = right ? t.l : t.r;
+      pts = [[s.cx, s.b], [s.cx, y], [x1, y]];
+      lp = [s.cx, (s.b + y) / 2];
+    } else { // loop
+      const x = Math.max(s.r, t.r) + 14;
+      pts = [[s.r, s.cy], [x, s.cy], [x, t.cy], [t.r, t.cy]];
+      lp = null;
+    }
+    const p = document.createElementNS(NS, "polyline");
+    p.setAttribute("points", pts.map(q => q.join(",")).join(" "));
+    p.setAttribute("class", `wire ${cls}`);
+    p.setAttribute("marker-end", `url(#ah-${cls || "line"})`);
+    p.dataset.from = from; p.dataset.to = to;
+    svg.appendChild(p);
+    if (label && lp) {
+      const d = document.createElement("div");
+      d.className = `wlabel ${cls}`;
+      d.textContent = label;
+      d.style.left = lp[0] + "px"; d.style.top = lp[1] + "px";
+      d.dataset.from = from; d.dataset.to = to;
+      board.appendChild(d);
+    }
+  });
+}
+
+board.addEventListener("mouseover", e => {
+  const card = e.target.closest(".card"); if (!card) return;
+  const id = card.id.slice(2);
+  board.classList.add("focus");
+  card.classList.add("hl");
+  board.querySelectorAll(".wire, .wlabel").forEach(w => {
+    if (w.dataset.from === id || w.dataset.to === id) {
+      w.classList.add("hl");
+      document.getElementById("n-" + (w.dataset.from === id ? w.dataset.to : w.dataset.from)).classList.add("hl");
+    }
+  });
+});
+board.addEventListener("mouseout", e => {
+  if (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(".card") === e.target.closest(".card")) return;
+  board.classList.remove("focus");
+  board.querySelectorAll(".hl").forEach(x => x.classList.remove("hl"));
+});
+
+new ResizeObserver(draw).observe(board);
+document.fonts && document.fonts.ready.then(draw);
+draw();
+</script>
+</body>
+</html>
