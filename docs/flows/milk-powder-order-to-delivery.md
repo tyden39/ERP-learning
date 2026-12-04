@@ -91,6 +91,8 @@ Phần này thuộc **40 Design to retire** và chỉ làm một lần. Thiếu 
 | Tính giá thành chuẩn theo công thức | 40.50.300.220 Perform cost rollup calculations for formulas | Ra giá vốn chuẩn của 1 lon |
 | Nhà cung cấp, hợp đồng giá | 75.30.020 Onboard new suppliers, 75.35.060 Contract suppliers for goods | Bột sữa gầy nhập khẩu thường mua theo hợp đồng khung |
 | Lịch tài chính, kỳ kế toán | 90.10.020.100 Create fiscal calendars with monthly periods | Kỳ theo tháng. Bước 8 khóa sổ theo các kỳ này |
+| Gắn tài khoản cho chứng từ | 90.10.035.410 Define posting profiles | Item group của từng nhóm vật tư trỏ về 1521–1524, NLHH về 1523; tài khoản WIP của lệnh sản xuất về 154; xem [Chứng từ và bút toán dọc luồng](#chứng-từ-và-bút-toán-dọc-luồng) |
+| Dimension công đoạn cho 154 | 90.10.040.700 Create custom financial dimensions | Hai giá trị: NLHH, sản phẩm. Gán tự động theo lệnh, không để người dùng nhập |
 
 ## Bước 1–8: Luồng giao dịch và khóa sổ
 
@@ -181,9 +183,9 @@ Bước 1–7 chạy theo từng đơn, còn bước 8 chạy **một lần mỗ
 | Chốt bán hàng, công nợ phải thu | 90.60.020.400 Finalize sales and AR | 9.3.2.8 | Lô đã giao (có packing slip) phải được xuất hóa đơn trong kỳ, nếu không doanh thu và giá vốn rơi sang kỳ sau |
 | Đánh giá lại ngoại tệ | 90.60.060.200 Perform vendor open transactions currency revaluation, 90.60.060.400 Perform main account (GL) currency revaluation | 9.3.2.8 | Công nợ NCC bột sữa gầy nhập khẩu thường bằng USD hoặc EUR |
 | Khóa tồn kho (inventory close) | 90.60.020.500 Finalize and close inventory | 9.3.2.8 | Kết toán các giao dịch xuất với giao dịch nhập của kỳ. Vì dùng giá chuẩn (bước 0), chênh lệch đã ghi lúc kết thúc lệnh nên điều chỉnh ở đây thường nhỏ. Sau khi khóa, không ghi lùi giao dịch kho vào kỳ cũ được nữa |
-| Đối chiếu sổ phụ với sổ cái | 90.60.040.300 inventory, 90.60.040.400 production, 90.60.040.200 AP, 90.60.040.100 AR | 9.3.2.5 | WIP của các lệnh đã kết thúc phải về 0. Tài khoản kho NVL phải bằng giá trị tồn NVL cộng bao NLHH. Tài khoản kho thành phẩm phải bằng giá trị lô BTP cộng thành phẩm, vì hai trạng thái này cùng mã hàng nên cùng tài khoản |
+| Đối chiếu sổ phụ với sổ cái | 90.60.040.300 inventory, 90.60.040.400 production, 90.60.040.200 AP, 90.60.040.100 AR | 9.3.2.5 | WIP của các lệnh đã kết thúc phải về 0. 154 của từng công đoạn (NLHH, sản phẩm) phải khớp WIP của các lệnh còn dở. 1521–1524 phải bằng giá trị tồn của từng nhóm trong sổ phụ kho, 1523 là tồn bao NLHH. 155 phải bằng giá trị lô BTP cộng thành phẩm, vì hai trạng thái này cùng mã hàng nên cùng tài khoản |
 | Tìm và sửa chênh lệch | 90.70.120.100 Use the Accounting source explorer, 90.50.050.100 Create a reversing entry | 9.3.4, 9.3.2 | Lần từ số dư sổ cái về từng chứng từ: phiếu nhận, picking list, RAF, packing slip |
-| Kê khai và kết chuyển thuế GTGT | 90.50.090.100 Analyze and settle taxes | 9.9.2 | |
+| Kê khai và kết chuyển thuế GTGT | 90.50.090.100 Analyze and settle taxes | 9.9.2 | Khấu trừ 1331 vào 33311, phần còn lại nộp hoặc chuyển kỳ sau. NLHH tự sản xuất không có VAT đầu vào |
 | Phân tích giá thành | 90.70.065.500 Use the cost management workspace to analyze inventory costs, 90.70.065.300 Use the cost control workspace | 9.3.4 | Xem variance theo từng lệnh: hao hụt vi chất ở lệnh NLHH, hao hụt bột và lon hỏng ở lệnh sản phẩm, lô hủy do QC không đạt |
 | Lập báo cáo tài chính | 90.60.090.300 Design financial statements using Financial Reporter, 90.60.090.700 Run a financial statement report ad hoc | 9.3.2.8 | |
 | Khóa kỳ | 90.60.100.300 Put a period on hold, 90.60.100.100 Close periods | 9.3.4.7 | Tạm giữ kỳ (on hold) trong lúc đối chiếu, xong mới khóa hẳn |
@@ -191,22 +193,34 @@ Bước 1–7 chạy theo từng đơn, còn bước 8 chạy **một lần mỗ
 
 ## Chứng từ và bút toán dọc luồng
 
-Đây là mô hình kế toán kho chuẩn của D365. Tài khoản cụ thể phụ thuộc vào thiết lập posting profile.
+Bảng dưới đây dùng số hiệu tài khoản theo chế độ kế toán Việt Nam và chỉ tính phần nguyên vật liệu, chưa có nhân công (622) và chi phí sản xuất chung (627). D365 không có sẵn các số hiệu này: chứng từ nào ghi vào tài khoản nào là do posting profile và thiết lập posting của item group quyết định (xem [bước 0](#bước-0-dữ-liệu-gốc-phải-có-trước-khi-chạy-luồng)).
 
-| Thời điểm | Chứng từ | Ảnh hưởng tồn kho | Bút toán (tóm tắt) |
+**Cách tách tài khoản**
+
+- **152 tách tài khoản cấp 2 theo nhóm vật tư**: 1521 NL chính (bột sữa gầy, dầu/bột béo, lactose), 1522 vi chất và chất mang, 1523 NLHH, 1524 bao bì. Lý do: NLHH là hàng tự sản xuất, không có VAT đầu vào, không có NCC, nên phải nằm riêng để không lẫn với hàng mua ngoài; vòng 152 → 154 → 152 của NLHH cũng hiện rõ trên 1523 thay vì làm đội số phát sinh của cả 152. Chi tiết theo mã hàng và lô đã có trong sổ phụ kho, không mở thêm tài khoản cho từng mã.
+- **154 giữ một tài khoản, tách theo dimension "công đoạn"**: NLHH và sản phẩm. Chi tiết theo từng lệnh đã có trong sổ phụ sản xuất (70.70.010.200 Analyze WIP). Dimension phải được gán tự động trên lệnh, nếu để người dùng tự nhập thì số dư theo công đoạn sẽ sai.
+
+**Ví dụ số tiền** (triệu đồng, VAT 10%, giá thực tế bằng giá chuẩn nên không có chênh lệch): mua 22 NL chính, 3 vi chất và chất mang, 5 bao bì; bán toàn bộ lô với giá 60.
+
+| Thời điểm | Chứng từ D365 | Bút toán | Số tiền ví dụ |
 |---|---|---|---|
-| Nhận NVL | Product receipt | + NVL (khả dụng) | Nợ Kho NVL / Có Hàng mua chưa có hóa đơn (nếu bật ghi sổ vật lý) |
-| Hóa đơn NCC | Vendor invoice | — | Nợ Hàng mua chưa có hóa đơn / Có Phải trả NCC |
-| Tiêu hao vi chất (lệnh NLHH) | Picking list journal | − vi chất, chất mang | Nợ Sản phẩm dở dang (WIP) lệnh NLHH / Có Kho NVL |
-| Báo hoàn thành NLHH | RAF journal | + NLHH (khả dụng) | Nợ Kho NVL / Có WIP lệnh NLHH. NLHH thuộc nhóm nguyên liệu nên vào tài khoản kho NVL, không vào kho thành phẩm |
-| Tiêu hao nguyên liệu (lệnh sản phẩm) | Picking list journal | − bao NLHH, NL chính, bao bì | Nợ WIP lệnh sản phẩm / Có Kho NVL |
-| Báo hoàn thành sản phẩm | RAF journal | + BTP (cách ly) | Nợ Kho thành phẩm / Có WIP lệnh sản phẩm |
-| QC BTP đạt | Đổi inventory status | BTP → thành phẩm (khả dụng) | Không có bút toán: cùng mã hàng, cùng giá trị |
-| QC BTP không đạt, hủy lô | Scrap từ quality order | − BTP | Nợ Chi phí hủy hàng / Có Kho thành phẩm |
-| Kết thúc lệnh (cả lệnh NLHH và lệnh sản phẩm) | End production | — | Ghi chênh lệch giá thành |
-| Xác nhận giao | Packing slip | − thành phẩm | Có thể ghi giá vốn tạm |
-| Hóa đơn bán | Customer invoice | — | Nợ Phải thu / Có Doanh thu; Nợ Giá vốn / Có Kho thành phẩm |
-| Thu tiền | Payment journal | — | Nợ Tiền / Có Phải thu |
+| Nhận NVL | Product receipt | Nợ 1521, 1522, 1524 / Có 331 (chi tiết "hàng về chưa có hóa đơn", ghi theo giá tạm tính, nếu bật ghi sổ vật lý) | 22 + 3 + 5 = 30 |
+| Hóa đơn NCC | Vendor invoice | Nợ 331 (chưa có hóa đơn) 30, Nợ 1331 3 / Có 331 (theo NCC) 33 | 33 |
+| Thanh toán NCC | Payment journal | Nợ 331 / Có 112 | 33 |
+| Tiêu hao vi chất (lệnh NLHH) | Picking list journal | Nợ 154 (công đoạn NLHH) / Có 1522 | 3 |
+| Báo hoàn thành NLHH, bao khả dụng ngay | RAF journal | Nợ 1523 / Có 154 (công đoạn NLHH). NLHH là nguyên liệu nên vào 152, không vào 155 | 3 |
+| Tiêu hao nguyên liệu (lệnh sản phẩm) | Picking list journal | Nợ 154 (công đoạn sản phẩm) / Có 1523 3, 1521 22, 1524 5 | 30 |
+| Báo hoàn thành sản phẩm, BTP ở trạng thái cách ly | RAF journal | Nợ 155 / Có 154 (công đoạn sản phẩm) | 30 |
+| QC BTP đạt, BTP thành thành phẩm | Đổi inventory status | Không có bút toán: cùng mã hàng, cùng giá trị | 0 |
+| QC BTP không đạt, hủy lô | Scrap từ quality order | Nợ 632 / Có 155 (hao hụt sau khi trừ phần được bồi thường) | không xảy ra trong ví dụ |
+| Kết thúc lệnh (cả lệnh NLHH và lệnh sản phẩm) | End production | Chênh lệch giá thành, thường map về 632 | 0 |
+| Xác nhận giao | Packing slip | Có thể ghi giá vốn tạm (Nợ 632 / Có 155), đảo lại khi có hóa đơn | |
+| Hóa đơn bán | Customer invoice | Nợ 131 66 / Có 511 60, Có 33311 6; Nợ 632 / Có 155 30 | 66 và 30 |
+| Thu tiền | Payment journal | Nợ 112 / Có 131 | 66 |
+| Khấu trừ VAT cuối kỳ (bước 8) | Settle taxes | Nợ 33311 / Có 1331 | 3 |
+| Nộp VAT còn phải nộp | Payment journal | Nợ 33311 / Có 112 | 3 |
+
+**Số dư sau khi chạy hết luồng.** 1521, 1522, 1523, 1524 và 154 của cả hai công đoạn đều về 0; 155, 131, 331, 1331 và 33311 cũng về 0. Tiền 112 tăng 66 − 33 − 3 = 30, đúng bằng lãi gộp 60 − 30 trên sổ (511 và 632, kết chuyển sang 911 khi khóa sổ). Trong thực tế số dư không về 0 như vậy, vì luôn còn hàng tồn, lệnh dở dang và công nợ chưa thanh toán. Bước 8 đối chiếu chính những số dư còn lại đó.
 
 Các bút toán này tự ghi vào sổ cái ngay lúc chứng từ được ghi sổ. Cuối kỳ, [bước 8](#8-khóa-sổ-cuối-kỳ-90-record-to-report) chốt, đối chiếu và khóa chúng.
 
