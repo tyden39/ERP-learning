@@ -17,6 +17,8 @@ Ví dụ học tập cho một nhà máy sữa bột giả định, ánh xạ t�
 
 Bản tương tác (HTML): [milk-powder-order-to-delivery.html](milk-powder-order-to-delivery.html). Mở trực tiếp bằng trình duyệt, zoom được.
 
+Bản chi tiết từng bước (vai trò, menu path D365, trường cần nhập, trạng thái chứng từ, swimlane, một đơn 10.000 lon chạy xuyên suốt với số lô và số tiền): [milk-powder-detail/](milk-powder-detail/README.md).
+
 Sơ đồ dưới đây chỉ có đường suôn sẻ. Các trường hợp nhận thiếu, QC không đạt, khách trả hàng và thu hồi nằm ở [milk-powder-exceptions.md](milk-powder-exceptions.md).
 
 ```mermaid
@@ -355,5 +357,5 @@ Vì không có QC, sau RAF lô NLHH ở luôn trạng thái khả dụng. Không
 2. Với mỗi bước, mở file process area tương ứng trong `d365-bpc/` để xem các scenario khác mà ví dụ này bỏ qua.
 3. Tra mã APQC trong `apqc-pcf/` để thấy góc nhìn nghiệp vụ không phụ thuộc phần mềm.
 4. Mở trang end-to-end tương ứng trên [Dynamics 365 business process guide](https://learn.microsoft.com/en-us/dynamics365/guidance/business-processes/) để xem flow diagram chính thức.
-5. Chạy thử trên môi trường demo D365 SCM, với công ty có sẵn process manufacturing, theo đúng thứ tự bước 1–7, rồi khóa một kỳ theo bước 8.
+5. Chạy thử trên môi trường demo D365 SCM, với công ty có sẵn process manufacturing, theo đúng thứ tự bước 1–7, rồi khóa một kỳ theo bước 8. Thao tác từng màn hình và số liệu mẫu nằm ở [milk-powder-detail/](milk-powder-detail/README.md).
 6. Sau khi chạy xong đường suôn sẻ, chạy tiếp 4 [nhánh ngoại lệ](milk-powder-exceptions.md) trên cùng dữ liệu.
