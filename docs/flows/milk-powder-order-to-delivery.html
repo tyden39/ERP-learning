@@ -134,9 +134,9 @@ const NODES = [
   { id: "pick2", lane: "i2d", row: 11, step: 5, code: "60.40.030.400", title: "Soạn bao NLHH + NL chính + bao bì ra xưởng",
     note: "Bao NLHH theo FEFO; NL chính: bột sữa gầy, dầu/bột béo, lactose; bao lẻ trả lại kho" },
   { id: "run", lane: "p2p", row: 12, step: 5, code: "70.30.030 / 70.30.050", title: "Lệnh sản phẩm: trộn, đóng lon, nhập kho BTP",
-    note: "Quét mã bao để ghi đúng lô NLHH → lô BTP; BTP vào kho ở trạng thái cách ly" },
+    note: "Quét mã bao để ghi đúng lô NLHH → lô BTP; BTP vào kho ở trạng thái cách ly (70.60.010.300)" },
   { id: "qcp", lane: "p2p", row: 13, step: 5, kind: "decision", code: "70.60.020", title: "QC BTP → thành phẩm",
-    out: [["y", "Đạt → thành phẩm, khả dụng để bán"]] },
+    out: [["y", "Đạt → thành phẩm, khả dụng để bán"], ["n", "Không đạt → giữ cách ly, hủy (60.50.090.200) hoặc tái chế; MRP sinh lệnh bù"]] },
   { id: "end", lane: "p2p", row: 14, step: 5, code: "70.30.070", title: "Kết thúc lệnh, tính giá thành",
     note: "Chênh lệch với giá chuẩn → variance" },
   { id: "alloc", lane: "i2d", row: 14, step: 6, code: "60.40.015–040", title: "Phân bổ FEFO, soạn, đóng gói",
@@ -150,7 +150,8 @@ const NODES = [
     note: "Kho, WIP, giá vốn, doanh thu, công nợ" }
 ];
 
-// route: v = thẳng xuống; hv = ngang rồi xuống; vh = xuống rồi ngang; loop = vòng bên phải
+// route: v = thẳng xuống; hv = ngang rồi xuống; vh = xuống rồi ngang; loop = vòng bên phải;
+// side = ra cạnh trái/phải của ô nguồn, chạy dọc trong khe giữa hai cột, vào cạnh của ô đích (o.side: "l" | "r")
 const EDGES = [
   ["master", "mrp",    "vh",   "",                 "", { dy: 0 }],
   ["so",     "credit", "v"],
@@ -160,8 +161,10 @@ const EDGES = [
   ["pr",     "po",     "v"],
   ["po",     "rcv",    "hv",   "PO"],
   ["rcv",    "vi",     "hv",   "phiếu nhận"],
-  ["rcv",    "pick",   "v"],
+  ["rcv",    "pick",   "v",    "vi chất"],
+  ["rcv",    "pick2",  "side", "NL chính, bao bì", "", { side: "l", sy: 12 }],
   ["bo",     "pick",   "vh",   "công việc soạn NVL"],
+  ["bo",     "pick2",  "side", "",                 "", { side: "l", ty: -14 }],
   ["vi",     "vp",     "v"],
   ["pick",   "runa",   "hv"],
   ["runa",   "store",  "hv",   "RAF bao NLHH"],
@@ -173,8 +176,9 @@ const EDGES = [
   ["alloc",  "ship",   "v"],
   ["ship",   "inv",    "hv",   "packing slip"],
   ["inv",    "pay",    "v"],
+  ["inv",    "gl",     "hv",   "doanh thu, giá vốn, phải thu", "ledger", { sy: 10 }],
   ["end",    "gl",     "hv",   "variance",         "ledger"],
-  ["pay",    "gl",     "vh",   "doanh thu, phải thu", "ledger", { ty: -10 }],
+  ["pay",    "gl",     "vh",   "tiền, phải thu",   "ledger", { ty: -10 }],
   ["vp",     "gl",     "vh",   "phải trả",         "ledger", { ty: 10 }]
 ];
 
@@ -234,6 +238,12 @@ function draw() {
       const x1 = right ? t.l : t.r;
       pts = [[s.cx, s.b], [s.cx, y], [x1, y]];
       lp = [s.cx, (s.b + y) / 2];
+    } else if (route === "side") {
+      const gap = parseFloat(getComputedStyle(board).columnGap) || 22;
+      const x = o.side === "l" ? s.l - gap / 2 : s.r + gap / 2;
+      const y0 = s.cy + (o.sy || 0), y1 = t.cy + (o.ty || 0);
+      pts = [[o.side === "l" ? s.l : s.r, y0], [x, y0], [x, y1], [t.l > x ? t.l : t.r, y1]];
+      lp = [x, (y0 + y1) / 2];
     } else { // loop
       const x = Math.max(s.r, t.r) + 14;
       pts = [[s.r, s.cy], [x, s.cy], [x, t.cy], [t.r, t.cy]];

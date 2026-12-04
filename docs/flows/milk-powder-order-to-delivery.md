@@ -41,6 +41,7 @@ flowchart LR
     PICK2["60.40.030 Soạn bao NLHH + NL chính + bao bì ra xưởng"]
     PICKS["60.40.015–040 Phân bổ FEFO, soạn, đóng"]
     SHIP["60.40.060–090 Xếp xe, xác nhận giao"]
+    NG["60.50.060 / 60.50.090.200 Lô không đạt: giữ cách ly, hủy hoặc tái chế"]
   end
   subgraph P2P["70 Plan to produce"]
     BO["70.20 Lệnh mẻ: firm, lập lịch, release"]
@@ -53,10 +54,12 @@ flowchart LR
   SO --> CR --> MRP
   MRP -- planned purchase order --> PR --> PO --> RCV
   MRP -- planned batch order --> BO
-  RCV --> PICKP --> RUNA --> STORE --> PICK2 --> RUN --> QCP
+  RCV -- "vi chất, chất mang" --> PICKP --> RUNA --> STORE --> PICK2 --> RUN --> QCP
+  RCV -- "NL chính, bao bì" --> PICK2
   BO --> PICKP
   BO --> PICK2
   QCP -- lô đạt --> PICKS --> SHIP --> INV --> PAY
+  QCP -- lô không đạt --> NG
   RUN --> END
   RCV --> VI --> VP
 ```
@@ -126,8 +129,9 @@ Nguyên liệu không có QC đầu vào. Lô nhận xong ở trạng thái kh�
 | 5a. Báo hoàn thành NLHH, cất bao vào kho | 70.30.050.200 RAF journal, 60.30.030 Put away received goods | NLHH là nguyên liệu, không QC: lô khả dụng ngay. Bao vào `NLHH-STORE` |
 | **5b. Lệnh sản phẩm:** soạn bao NLHH + NL chính + bao bì ra xưởng | 60.40.030.400 Pick items to the production floor | Bao NLHH xuất theo FEFO. NL chính: bột sữa gầy, dầu/bột béo, lactose |
 | 5b. Bắt đầu, tiêu hao nguyên liệu | 70.30.010.300, 70.30.030.400 hoặc 70.30.030.500 (quét bằng thiết bị cầm tay) | Ghi đúng lô bao NLHH và lô NL khác → lô BTP, phục vụ truy xuất. Số lô này giữ nguyên khi BTP thành thành phẩm |
-| 5b. Báo hoàn thành, nhập kho BTP | 70.30.050.200 Record production output through RAF journal | Lô BTP sinh ra ở trạng thái cách ly, chưa được bán |
+| 5b. Báo hoàn thành, nhập kho BTP | 70.30.050.200 Record production output through RAF journal, 70.60.010.300 Use an inventory status to record the production outcome | Lô BTP sinh ra ở trạng thái cách ly, chưa được bán, MRP và phân bổ không tính tới |
 | QC BTP, ghi thuộc tính lô | 70.60.020.800 Test the output of a production, 70.60.020.300 Record batch attributes | Đạt thì đổi trạng thái sang khả dụng: BTP trở thành **thành phẩm**, được bán |
+| QC BTP không đạt | 60.50.060.300 Use inventory statuses to handle quarantined inventory, 60.50.090.200 Scrap inventory that failed a quality test from a quality order | Lô giữ nguyên trạng thái cách ly cho tới khi QC quyết định: hủy, hoặc tái chế nếu được phép. Đơn bán theo đơn (MTO) vẫn thiếu hàng, nên lần chạy MRP sau sẽ sinh lệnh mẻ bù |
 | Kết thúc lệnh, tính giá thành thực tế | 70.30.070.300 End product and record actual costs | Chênh lệch so với giá chuẩn ở bước 0 được ghi thành variance |
 
 ### 6. Giao hàng (60 Inventory to deliver)
@@ -159,10 +163,13 @@ Nguyên liệu không có QC đầu vào. Lô nhận xong ở trạng thái kh�
 |---|---|---|---|
 | Nhận NVL | Product receipt | + NVL (khả dụng) | Nợ Kho NVL / Có Hàng mua chưa có hóa đơn (nếu bật ghi sổ vật lý) |
 | Hóa đơn NCC | Vendor invoice | — | Nợ Hàng mua chưa có hóa đơn / Có Phải trả NCC |
-| Tiêu hao NVL | Picking list journal | − NVL | Nợ Sản phẩm dở dang (WIP) / Có Kho NVL |
-| Báo hoàn thành sản phẩm | RAF journal | + BTP (cách ly) | Nợ Kho thành phẩm / Có WIP |
+| Tiêu hao vi chất (lệnh NLHH) | Picking list journal | − vi chất, chất mang | Nợ Sản phẩm dở dang (WIP) lệnh NLHH / Có Kho NVL |
+| Báo hoàn thành NLHH | RAF journal | + NLHH (khả dụng) | Nợ Kho NVL / Có WIP lệnh NLHH. NLHH thuộc nhóm nguyên liệu nên vào tài khoản kho NVL, không vào kho thành phẩm |
+| Tiêu hao nguyên liệu (lệnh sản phẩm) | Picking list journal | − bao NLHH, NL chính, bao bì | Nợ WIP lệnh sản phẩm / Có Kho NVL |
+| Báo hoàn thành sản phẩm | RAF journal | + BTP (cách ly) | Nợ Kho thành phẩm / Có WIP lệnh sản phẩm |
 | QC BTP đạt | Đổi inventory status | BTP → thành phẩm (khả dụng) | Không có bút toán: cùng mã hàng, cùng giá trị |
-| Kết thúc lệnh | End production | — | Ghi chênh lệch giá thành |
+| QC BTP không đạt, hủy lô | Scrap từ quality order | − BTP | Nợ Chi phí hủy hàng / Có Kho thành phẩm |
+| Kết thúc lệnh (cả lệnh NLHH và lệnh sản phẩm) | End production | — | Ghi chênh lệch giá thành |
 | Xác nhận giao | Packing slip | − thành phẩm | Có thể ghi giá vốn tạm |
 | Hóa đơn bán | Customer invoice | — | Nợ Phải thu / Có Doanh thu; Nợ Giá vốn / Có Kho thành phẩm |
 | Thu tiền | Payment journal | — | Nợ Tiền / Có Phải thu |
@@ -177,6 +184,7 @@ Tất cả bút toán này dồn về **90 Record to report**. Vì vậy nên h�
 | 50 Forecast to plan | 75 Source to pay | Planned purchase order |
 | 50 Forecast to plan | 70 Plan to produce | Planned batch order |
 | 75 Source to pay | 60 Inventory to deliver | PO là cơ sở để nhận hàng |
+| 60 Inventory to deliver | 75 Source to pay | Phiếu nhận hàng (product receipt), căn cứ đối chiếu 3 chiều với hóa đơn NCC |
 | 60 Inventory to deliver | 70 Plan to produce | Lô NVL đã nhận, công việc soạn NVL |
 | 70 Plan to produce | 60 Inventory to deliver | Lô thành phẩm đã QC đạt |
 | 60 Inventory to deliver | 65 Order to cash | Packing slip, là căn cứ xuất hóa đơn |
