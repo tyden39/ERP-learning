@@ -17,6 +17,8 @@ Ví dụ học tập cho một nhà máy sữa bột giả định, ánh xạ t�
 
 Bản tương tác (HTML): [milk-powder-order-to-delivery.html](milk-powder-order-to-delivery.html). Mở trực tiếp bằng trình duyệt, zoom được.
 
+Sơ đồ dưới đây chỉ có đường suôn sẻ. Các trường hợp nhận thiếu, QC không đạt, khách trả hàng và thu hồi nằm ở [milk-powder-exceptions.md](milk-powder-exceptions.md).
+
 ```mermaid
 flowchart LR
   subgraph O2C["65 Order to cash"]
@@ -50,6 +52,12 @@ flowchart LR
     QCP["70.60.020 QC BTP → thành phẩm"]
     END["70.30.070 Kết thúc lệnh, tính giá thành"]
   end
+  subgraph R2R["90 Record to report"]
+    GL["Sổ cái: kho, WIP, giá vốn, doanh thu, công nợ"]
+    CLOSE["90.60.020 Chốt giao dịch, khóa tồn kho"]
+    RECON["90.60.040 Đối chiếu sổ phụ – sổ cái"]
+    FS["90.60.090 / 90.60.100 Báo cáo tài chính, khóa kỳ"]
+  end
 
   SO --> CR --> MRP
   MRP -- planned purchase order --> PR --> PO --> RCV
@@ -62,6 +70,11 @@ flowchart LR
   QCP -- lô không đạt --> NG
   RUN --> END
   RCV --> VI --> VP
+  VP -.-> GL
+  END -.-> GL
+  INV -.-> GL
+  PAY -.-> GL
+  GL --> CLOSE --> RECON --> FS
 ```
 
 ## Bước 0: Dữ liệu gốc phải có trước khi chạy luồng
@@ -77,8 +90,9 @@ Phần này thuộc **40 Design to retire** và chỉ làm một lần. Thiếu 
 | Hướng dẫn công việc cho hồ sơ mẻ | 40.20.090.600 Maintain work instructions on formula for batch production record | Hồ sơ mẻ là yêu cầu bắt buộc của ngành thực phẩm |
 | Tính giá thành chuẩn theo công thức | 40.50.300.220 Perform cost rollup calculations for formulas | Ra giá vốn chuẩn của 1 lon |
 | Nhà cung cấp, hợp đồng giá | 75.30.020 Onboard new suppliers, 75.35.060 Contract suppliers for goods | Bột sữa gầy nhập khẩu thường mua theo hợp đồng khung |
+| Lịch tài chính, kỳ kế toán | 90.10.020.100 Create fiscal calendars with monthly periods | Kỳ theo tháng. Bước 8 khóa sổ theo các kỳ này |
 
-## Bước 1–7: Luồng giao dịch
+## Bước 1–8: Luồng giao dịch và khóa sổ
 
 ### 1. Nhận đơn hàng (65 Order to cash)
 
@@ -130,7 +144,7 @@ Nguyên liệu không có QC đầu vào. Lô nhận xong ở trạng thái kh�
 | **5b. Lệnh sản phẩm:** soạn bao NLHH + NL chính + bao bì ra xưởng | 60.40.030.400 Pick items to the production floor | Bao NLHH xuất theo FEFO. NL chính: bột sữa gầy, dầu/bột béo, lactose |
 | 5b. Bắt đầu, tiêu hao nguyên liệu | 70.30.010.300, 70.30.030.400 hoặc 70.30.030.500 (quét bằng thiết bị cầm tay) | Ghi đúng lô bao NLHH và lô NL khác → lô BTP, phục vụ truy xuất. Số lô này giữ nguyên khi BTP thành thành phẩm |
 | 5b. Báo hoàn thành, nhập kho BTP | 70.30.050.200 Record production output through RAF journal, 70.60.010.300 Use an inventory status to record the production outcome | Lô BTP sinh ra ở trạng thái cách ly, chưa được bán, MRP và phân bổ không tính tới |
-| QC BTP, ghi thuộc tính lô | 70.60.020.800 Test the output of a production, 70.60.020.300 Record batch attributes | Đạt thì đổi trạng thái sang khả dụng: BTP trở thành **thành phẩm**, được bán |
+| QC BTP, ghi thuộc tính lô | 70.60.020.800 Test the output of a production, 70.60.020.300 Record batch attributes | Đạt thì đổi trạng thái sang khả dụng: BTP trở thành **thành phẩm**, được bán. Không đạt: xem [nhánh QC không đạt](milk-powder-exceptions.md#2-qc-btp-không-đạt) |
 | QC BTP không đạt | 60.50.060.300 Use inventory statuses to handle quarantined inventory, 60.50.090.200 Scrap inventory that failed a quality test from a quality order | Lô giữ nguyên trạng thái cách ly cho tới khi QC quyết định: hủy, hoặc tái chế nếu được phép. Đơn bán theo đơn (MTO) vẫn thiếu hàng, nên lần chạy MRP sau sẽ sinh lệnh mẻ bù |
 | Kết thúc lệnh, tính giá thành thực tế | 70.30.070.300 End product and record actual costs | Chênh lệch so với giá chuẩn ở bước 0 được ghi thành variance |
 
@@ -155,6 +169,26 @@ Nguyên liệu không có QC đầu vào. Lô nhận xong ở trạng thái kh�
 | Thanh toán NCC | 75.50.090 Issue and settle supplier payments | 9.6.1.8 |
 | Truy xuất lô khi có khiếu nại hoặc thu hồi | 70.70.030.100 backward trace, 70.70.030.200 forward trace | 4.3.2.5 |
 
+### 8. Khóa sổ cuối kỳ (90 Record to report)
+
+Bước 1–7 chạy theo từng đơn, còn bước 8 chạy **một lần mỗi kỳ** (thường là cuối tháng) và gom mọi giao dịch của kỳ đó. Mọi bút toán ở mục [Chứng từ và bút toán dọc luồng](#chứng-từ-và-bút-toán-dọc-luồng) đều đã tự ghi vào sổ cái lúc phát sinh. Bước 8 không ghi lại các bút toán đó mà làm ba việc: chốt hết giao dịch còn dở, đối chiếu xem sổ cái có khớp với sổ phụ không, rồi khóa kỳ để không ai ghi lùi được nữa. Làm theo thứ tự dưới đây, vì bước sau dùng kết quả của bước trước.
+
+| Việc | Mã | APQC | Ghi chú sữa bột |
+|---|---|---|---|
+| Kết thúc các lệnh mẻ đã báo hoàn thành | 90.60.020.100 Finalize and end production | 9.3.2.8 | Cả lệnh NLHH và lệnh sản phẩm. Lệnh chưa kết thúc thì WIP còn treo trên sổ cái và variance chưa được ghi |
+| Chốt mua hàng, công nợ phải trả | 90.60.020.300 Finalize purchases and AP | 9.3.2.8 | Hóa đơn NCC đã nhận phải được ghi sổ trong kỳ |
+| Rà hàng đã nhận nhưng chưa có hóa đơn | 90.50.060.400 Payables accruals | 9.3.2 | Bột sữa gầy nhập khẩu thường về trước hóa đơn. Nếu đã bật ghi sổ vật lý ở phiếu nhận thì số này đã nằm trên tài khoản hàng mua chưa có hóa đơn, chỉ cần rà. Nếu không bật thì phải trích trước |
+| Chốt bán hàng, công nợ phải thu | 90.60.020.400 Finalize sales and AR | 9.3.2.8 | Lô đã giao (có packing slip) phải được xuất hóa đơn trong kỳ, nếu không doanh thu và giá vốn rơi sang kỳ sau |
+| Đánh giá lại ngoại tệ | 90.60.060.200 Perform vendor open transactions currency revaluation, 90.60.060.400 Perform main account (GL) currency revaluation | 9.3.2.8 | Công nợ NCC bột sữa gầy nhập khẩu thường bằng USD hoặc EUR |
+| Khóa tồn kho (inventory close) | 90.60.020.500 Finalize and close inventory | 9.3.2.8 | Kết toán các giao dịch xuất với giao dịch nhập của kỳ. Vì dùng giá chuẩn (bước 0), chênh lệch đã ghi lúc kết thúc lệnh nên điều chỉnh ở đây thường nhỏ. Sau khi khóa, không ghi lùi giao dịch kho vào kỳ cũ được nữa |
+| Đối chiếu sổ phụ với sổ cái | 90.60.040.300 inventory, 90.60.040.400 production, 90.60.040.200 AP, 90.60.040.100 AR | 9.3.2.5 | WIP của các lệnh đã kết thúc phải về 0. Tài khoản kho NVL phải bằng giá trị tồn NVL cộng bao NLHH. Tài khoản kho thành phẩm phải bằng giá trị lô BTP cộng thành phẩm, vì hai trạng thái này cùng mã hàng nên cùng tài khoản |
+| Tìm và sửa chênh lệch | 90.70.120.100 Use the Accounting source explorer, 90.50.050.100 Create a reversing entry | 9.3.4, 9.3.2 | Lần từ số dư sổ cái về từng chứng từ: phiếu nhận, picking list, RAF, packing slip |
+| Kê khai và kết chuyển thuế GTGT | 90.50.090.100 Analyze and settle taxes | 9.9.2 | |
+| Phân tích giá thành | 90.70.065.500 Use the cost management workspace to analyze inventory costs, 90.70.065.300 Use the cost control workspace | 9.3.4 | Xem variance theo từng lệnh: hao hụt vi chất ở lệnh NLHH, hao hụt bột và lon hỏng ở lệnh sản phẩm, lô hủy do QC không đạt |
+| Lập báo cáo tài chính | 90.60.090.300 Design financial statements using Financial Reporter, 90.60.090.700 Run a financial statement report ad hoc | 9.3.2.8 | |
+| Khóa kỳ | 90.60.100.300 Put a period on hold, 90.60.100.100 Close periods | 9.3.4.7 | Tạm giữ kỳ (on hold) trong lúc đối chiếu, xong mới khóa hẳn |
+| Đổi giá chuẩn cho kỳ mới (khi cần) | 90.50.048.100 Activate new standard costs and revalue on hand inventory | 9.1.2.1 | Khi giá bột sữa gầy nhập khẩu thay đổi: chạy lại cost rollup (40.50.300.220), kích hoạt giá mới từ đầu kỳ. Hệ thống tự đánh giá lại tồn kho đang có |
+
 ## Chứng từ và bút toán dọc luồng
 
 Đây là mô hình kế toán kho chuẩn của D365. Tài khoản cụ thể phụ thuộc vào thiết lập posting profile.
@@ -174,7 +208,7 @@ Nguyên liệu không có QC đầu vào. Lô nhận xong ở trạng thái kh�
 | Hóa đơn bán | Customer invoice | — | Nợ Phải thu / Có Doanh thu; Nợ Giá vốn / Có Kho thành phẩm |
 | Thu tiền | Payment journal | — | Nợ Tiền / Có Phải thu |
 
-Tất cả bút toán này dồn về **90 Record to report**. Vì vậy nên học Record to report trước khi đi sâu vào luồng này.
+Các bút toán này tự ghi vào sổ cái ngay lúc chứng từ được ghi sổ. Cuối kỳ, [bước 8](#8-khóa-sổ-cuối-kỳ-90-record-to-report) chốt, đối chiếu và khóa chúng.
 
 ## Điểm chạm giữa các end-to-end
 
@@ -188,6 +222,10 @@ Tất cả bút toán này dồn về **90 Record to report**. Vì vậy nên h�
 | 60 Inventory to deliver | 70 Plan to produce | Lô NVL đã nhận, công việc soạn NVL |
 | 70 Plan to produce | 60 Inventory to deliver | Lô thành phẩm đã QC đạt |
 | 60 Inventory to deliver | 65 Order to cash | Packing slip, là căn cứ xuất hóa đơn |
+| 60 Inventory to deliver | 90 Record to report | Giao dịch kho: phiếu nhận, picking list, RAF, packing slip, hủy lô |
+| 70 Plan to produce | 90 Record to report | WIP và variance khi kết thúc lệnh |
+| 75 Source to pay | 90 Record to report | Hóa đơn NCC, thanh toán, công nợ ngoại tệ |
+| 65 Order to cash | 90 Record to report | Hóa đơn bán, thu tiền |
 
 ## Biến thể: sản xuất dự trữ (make-to-stock)
 
@@ -240,7 +278,7 @@ flowchart LR
 - **Hạn dùng là giới hạn trên của tồn kho.** Nếu khách hoặc nhà phân phối chỉ nhận lô còn ≥ 18 tháng, thì với hạn 24 tháng, hàng chỉ "bán được" trong 6 tháng đầu. Tồn an toàn phải tính theo cửa sổ đó, không phải theo toàn bộ hạn dùng. Thường dùng thêm 50.25.800.100 Project inventory levels để xem trước tồn kho tương lai.
 - **Hàng hết hạn phải được xử lý trong luồng:** 60.50.040.300 Inspect expired inventory, 60.20.060.500 Adjust the Product shelf life for inventory (gia hạn nếu QC cho phép), 60.20.070.100 Scrap expired inventory using journals.
 - **Thường trộn cả hai mô hình theo từng cấp.** Bột sữa gầy nhập khẩu có lead time 2–3 tháng nên luôn mua dự trữ theo tồn an toàn. Nguyên liệu hỗn hợp có thể sản xuất dự trữ. Bước đóng lon có thể làm theo đơn nếu mỗi nhà phân phối cần nhãn riêng. Trong D365, mỗi mã hàng có item coverage riêng, nên trong cùng một công thức có thể có cấp chạy theo dự báo và cấp chạy theo đơn.
-- **Các bước 3–7 ở trên giữ nguyên**: mua, nhận hàng, sản xuất, giao, hóa đơn. Chỉ có điểm kích hoạt ở bước 1–2 là thay đổi.
+- **Các bước 3–8 ở trên giữ nguyên**: mua, nhận hàng, sản xuất, giao, hóa đơn, khóa sổ. Chỉ có điểm kích hoạt ở bước 1–2 là thay đổi.
 
 ## Sản xuất nguyên liệu hỗn hợp (NLHH)
 
@@ -303,4 +341,5 @@ Vì không có QC, sau RAF lô NLHH ở luôn trạng thái khả dụng. Không
 2. Với mỗi bước, mở file process area tương ứng trong `d365-bpc/` để xem các scenario khác mà ví dụ này bỏ qua.
 3. Tra mã APQC trong `apqc-pcf/` để thấy góc nhìn nghiệp vụ không phụ thuộc phần mềm.
 4. Mở trang end-to-end tương ứng trên [Dynamics 365 business process guide](https://learn.microsoft.com/en-us/dynamics365/guidance/business-processes/) để xem flow diagram chính thức.
-5. Chạy thử trên môi trường demo D365 SCM, với công ty có sẵn process manufacturing, theo đúng thứ tự bước 1–7.
+5. Chạy thử trên môi trường demo D365 SCM, với công ty có sẵn process manufacturing, theo đúng thứ tự bước 1–7, rồi khóa một kỳ theo bước 8.
+6. Sau khi chạy xong đường suôn sẻ, chạy tiếp 4 [nhánh ngoại lệ](milk-powder-exceptions.md) trên cùng dữ liệu.

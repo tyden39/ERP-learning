@@ -20,3 +20,4 @@ Catalog items with an `apqc_id` (561 of them) point to the PCF element whose `co
 ## Worked flows
 
 - [flows/milk-powder-order-to-delivery.md](flows/milk-powder-order-to-delivery.md): sữa bột, từ đơn hàng → mua NVL → sản xuất → giao hàng, ánh xạ sang mã D365 BPC và APQC. Sơ đồ tương tác: [flows/milk-powder-order-to-delivery.html](flows/milk-powder-order-to-delivery.html).
+- [flows/milk-powder-exceptions.md](flows/milk-powder-exceptions.md): các nhánh ngoại lệ của luồng trên: nhận thiếu hoặc hỏng, QC BTP không đạt, khách trả hàng, thu hồi do NCC.
